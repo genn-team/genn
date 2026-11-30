@@ -111,6 +111,7 @@ def test_custom_connectivity_update(make_model, backend, precision, batch_size):
     remove_synapse_model = create_custom_connectivity_update_model(
         "remove_synapse",
         vars=[("a", "scalar")],
+        var_refs=[("g", "scalar", VarAccessMode.READ_ONLY)],
         row_update_code=
         """
         for_each_synapse {
@@ -218,7 +219,7 @@ def test_custom_connectivity_update(make_model, backend, precision, batch_size):
         "RemoveSynapse", "RemoveSynapse", s_pop_1,
         remove_synapse_model,
         {}, {"a": init_var(weight_init_snippet)}, {}, {}, 
-        {}, {}, {})
+        {"g": create_wu_var_ref(s_pop_1, "g")}, {}, {})
     
     remove_synapse_host_egp_ccu = model.add_custom_connectivity_update(
         "RemoveSynapseHostEGP", "RemoveSynapse", s_pop_2,
