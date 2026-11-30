@@ -124,6 +124,8 @@ public:
     //----------------------------------------------------------------------------
     // Public API
     //----------------------------------------------------------------------------
+    boost::uuids::detail::sha1::digest_type getHashDigest() const;
+
     void generateRunner(const BackendBase &backend, CodeStream &definitions) const
     {
         generateRunnerBase(backend, definitions, name, true);

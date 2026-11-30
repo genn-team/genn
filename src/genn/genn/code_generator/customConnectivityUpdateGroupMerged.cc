@@ -362,6 +362,35 @@ const std::string CustomConnectivityRemapUpdateGroupMerged::name = "CustomConnec
 //----------------------------------------------------------------------------
 const std::string CustomConnectivityHostUpdateGroupMerged::name = "CustomConnectivityHostUpdate";
 //----------------------------------------------------------------------------
+boost::uuids::detail::sha1::digest_type CustomConnectivityHostUpdateGroupMerged::getHashDigest() const
+{
+    boost::uuids::detail::sha1 hash;
+
+    // Update hash with archetype's hash digest
+    Utils::updateHash(getArchetype().getHashDigest(), hash);
+
+    // Update hash with sizes of pre and postsynaptic neuron groups
+    updateHash([](const auto &cg)
+               {
+                   return static_cast<const SynapseGroupInternal*>(cg.getSynapseGroup())->getSrcNeuronGroup()->getNumNeurons();
+               }, hash);
+
+    updateHash([](const auto &cg)
+               {
+                   return static_cast<const SynapseGroupInternal*>(cg.getSynapseGroup())->getTrgNeuronGroup()->getNumNeurons();
+               }, hash);
+
+    // Update hash with each group's parameters, derived parameters and variable references
+    updateHash([](const auto &cg) { return cg.getParams(); }, hash);
+    updateHash([](const auto &cg) { return cg.getDerivedParams(); }, hash);
+    updateHash([](const auto &cg) { return cg.getVarReferences(); }, hash);
+    updateHash([](const auto &cg) { return cg.getPreVarReferences(); }, hash);
+    updateHash([](const auto &cg) { return cg.getPostVarReferences(); }, hash);
+    updateHash([](const auto& cg) { return cg.getEGPReferences(); }, hash);
+
+    return hash.get_digest();
+}
+//----------------------------------------------------------------------------
 void CustomConnectivityHostUpdateGroupMerged::generateUpdate(const BackendBase &backend, EnvironmentExternalBase &env)
 {
     // **THINK** would some additional standard library functions like memset be useful?
