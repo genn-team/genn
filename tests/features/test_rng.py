@@ -136,7 +136,8 @@ def test_init(make_model, backend, precision):
                 "normal": ("scalar", init_var("Normal", {"mean": 0.0, "sd": 1.0}), stats.norm, []), 
                 "exponential": ("scalar", init_var("Exponential", {"lambda": 1.0}), stats.expon, []), 
                 "gamma": ("scalar", init_var("Gamma", {"a": 4.0, "b": 1.0}), stats.gamma, [4.0]), 
-                "binomial": ("unsigned int", init_var("Binomial", {"n": 20, "p": 0.5}), stats.binom, [20, 0.5])}
+                "binomial": ("unsigned int", init_var("Binomial", {"n": 20, "p": 0.5}), stats.binom, [20, 0.5]),
+                "binomial_large_n": ("unsigned int", init_var("Binomial", {"n": 1100, "p": 0.5}), stats.binom, [1100, 0.5])}
 
     def create_vars(prefix=""):
         return [(prefix + v, type) for v, (type, _, _, _) in var_init.items()]

@@ -1250,6 +1250,21 @@ void BackendCUDAHIP::genDefinitionsPreamble(CodeStream &os, const ModelSpecMerge
         CodeStream::Scope b(os);
         os << "const float q = 1.0f - p;" << std::endl;
         os << "const float qn = expf(n * logf(q));" << std::endl;
+
+        // qn == 0: px stays zero and the loop never exits, so split n in representable chunks
+        os << "if(qn == 0.0f)" << std::endl;
+        {
+            CodeStream::Scope b(os);
+            os << "const unsigned int chunk = (unsigned int)(80.0f / -logf(q));" << std::endl;
+            os << "unsigned int total = 0;" << std::endl;
+            os << "while(n > chunk)" << std::endl;
+            {
+                CodeStream::Scope b(os);
+                os << "total += binomialDistFloatInternal(rng, chunk, p);" << std::endl;
+                os << "n -= chunk;" << std::endl;
+            }
+            os << "return total + binomialDistFloatInternal(rng, n, p);" << std::endl;
+        }
         os << "const float np = n * p;" << std::endl;
         os << "const unsigned int bound = min(n, (unsigned int)(np + (10.0f * sqrtf((np * q) + 1.0f))));" << std::endl;
 
@@ -1303,6 +1318,21 @@ void BackendCUDAHIP::genDefinitionsPreamble(CodeStream &os, const ModelSpecMerge
         CodeStream::Scope b(os);
         os << "const double q = 1.0 - p;" << std::endl;
         os << "const double qn = exp(n * log(q));" << std::endl;
+
+        // same underflow as binomialDistFloatInternal
+        os << "if(qn == 0.0)" << std::endl;
+        {
+            CodeStream::Scope b(os);
+            os << "const unsigned int chunk = (unsigned int)(600.0 / -log(q));" << std::endl;
+            os << "unsigned int total = 0;" << std::endl;
+            os << "while(n > chunk)" << std::endl;
+            {
+                CodeStream::Scope b(os);
+                os << "total += binomialDistDoubleInternal(rng, chunk, p);" << std::endl;
+                os << "n -= chunk;" << std::endl;
+            }
+            os << "return total + binomialDistDoubleInternal(rng, n, p);" << std::endl;
+        }
         os << "const double np = n * p;" << std::endl;
         os << "const unsigned int bound = min(n, (unsigned int)(np + (10.0 * sqrt((np * q) + 1.0))));" << std::endl;
 
