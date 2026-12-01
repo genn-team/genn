@@ -1170,7 +1170,7 @@ void BackendCUDAHIP::genDefinitionsPreamble(CodeStream &os, const ModelSpecMerge
     os << "__device__ inline float gammaDistFloat(RNG *rng, float a)" << std::endl;
     {
         CodeStream::Scope b(os);
-        os << "if (a > 1)" << std::endl;
+        os << "if (a < 1.0f)" << std::endl;
         {
             CodeStream::Scope b(os);
             os << "const float u = " << getRandPrefix() << "_uniform (rng);" << std::endl;
@@ -1189,7 +1189,7 @@ void BackendCUDAHIP::genDefinitionsPreamble(CodeStream &os, const ModelSpecMerge
     os << std::endl;
 
     os << "template<typename RNG>" << std::endl;
-    os << "__device__ inline float gammaDistDoubleInternal(RNG *rng, double c, double d)" << std::endl;
+    os << "__device__ inline double gammaDistDoubleInternal(RNG *rng, double c, double d)" << std::endl;
     {
         CodeStream::Scope b(os);
         os << "double x, v, u;" << std::endl;
@@ -1221,13 +1221,13 @@ void BackendCUDAHIP::genDefinitionsPreamble(CodeStream &os, const ModelSpecMerge
     os << std::endl;
 
     os << "template<typename RNG>" << std::endl;
-    os << "__device__ inline float gammaDistDouble(RNG *rng, double a)" << std::endl;
+    os << "__device__ inline double gammaDistDouble(RNG *rng, double a)" << std::endl;
     {
         CodeStream::Scope b(os);
-        os << "if (a > 1.0)" << std::endl;
+        os << "if (a < 1.0)" << std::endl;
         {
             CodeStream::Scope b(os);
-            os << "const double u = " << getRandPrefix() << "_uniform (rng);" << std::endl;
+            os << "const double u = " << getRandPrefix() << "_uniform_double(rng);" << std::endl;
             os << "const double d = (1.0 + a) - 1.0 / 3.0;" << std::endl;
             os << "const double c = (1.0 / 3.0) / sqrt(d);" << std::endl;
             os << "return gammaDistDoubleInternal (rng, c, d) * pow(u, 1.0 / a);" << std::endl;
@@ -1235,8 +1235,8 @@ void BackendCUDAHIP::genDefinitionsPreamble(CodeStream &os, const ModelSpecMerge
         os << "else" << std::endl;
         {
             CodeStream::Scope b(os);
-            os << "const float d = a - 1.0 / 3.0;" << std::endl;
-            os << "const float c = (1.0 / 3.0) / sqrt(d);" << std::endl;
+            os << "const double d = a - 1.0 / 3.0;" << std::endl;
+            os << "const double c = (1.0 / 3.0) / sqrt(d);" << std::endl;
             os << "return gammaDistDoubleInternal(rng, c, d);" << std::endl;
         }
     }
