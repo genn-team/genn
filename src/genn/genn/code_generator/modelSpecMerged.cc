@@ -401,6 +401,11 @@ boost::uuids::detail::sha1::digest_type ModelSpecMerged::getHashDigest(const Bac
         Utils::updateHash(g.getHashDigest(), hash);
     }
 
+    // Concatenate hash digest of custom connectivity host update groups
+    for(const auto &g : m_MergedCustomConnectivityHostUpdateGroups) {
+        Utils::updateHash(g.getHashDigest(), hash);
+    }
+
     // Concatenate hash digest of custom transpose WU update groups
     for(const auto &g : m_MergedCustomUpdateTransposeWUGroups) {
         Utils::updateHash(g.getHashDigest(), hash);
