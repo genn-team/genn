@@ -191,7 +191,7 @@ def test_num(make_model, backend, precision, batch_size):
     sparse_syn = model.add_synapse_population(
         "SparseSyn", "SPARSE",
         ss_pop, n_pop,
-        init_weight_update("StaticPulseConstantWeight", {"g": 1.0}),
+        init_weight_update(weight_update_model, {}, synapse_var_init, pre_var_init, post_var_init),
         init_postsynaptic("DeltaCurr"),
         init_sparse_connectivity("OneToOne"))
     ccu = model.add_custom_connectivity_update(
@@ -222,6 +222,13 @@ def test_num(make_model, backend, precision, batch_size):
             (cuw.vars["num_pre_syn_test"], 2),
             (cuw.vars["num_post_syn_test"], 4),
             (cuw.vars["num_batch_syn_test"], batch_size),
+            (sparse_syn.vars["num_pre_syn_test"], 2),
+            (sparse_syn.vars["num_post_syn_test"], 4),
+            (sparse_syn.vars["num_batch_syn_test"], batch_size),
+            (sparse_syn.pre_vars["num_neurons_pre_test"], 2),
+            (sparse_syn.pre_vars["num_batch_pre_test"], batch_size),
+            (sparse_syn.post_vars["num_neurons_post_test"], 4),
+            (sparse_syn.post_vars["num_batch_post_test"], batch_size),
             (ccu.pre_vars["num_pre_ccu_test"], 2),
             (ccu.post_vars["num_post_ccu_test"], 4)]
 
