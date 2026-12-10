@@ -198,8 +198,11 @@ void buildPopulationRNGEnvironment(EnvironmentGroupMergedField<G> &env, const st
         init << "rngState.v[" << i << "] = $(_rng_internal).v[" << i << "];" << std::endl;
     }
 
-    // Zero box-muller flag
+    // Zero box-muller flags
+    // **NOTE** the double-precision flag is separate and, if it is left uninitialised, a kernel
+    // which draws several normally-distributed numbers per thread can return an uninitialised 'extra' value
     init << "rngState.boxmuller_flag = 0;" << std::endl;
+    init << "rngState.boxmuller_flag_double = 0;" << std::endl;
 
     // Generate finaliser code to copy CURandState back into internal RNG state
     std::stringstream finalise;
