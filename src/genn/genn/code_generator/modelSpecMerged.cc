@@ -144,6 +144,14 @@ using namespace GeNN::CodeGenerator;
                        [](const SynapseGroupInternal &sg){ return sg.isSparseConnectivityInitRequired(); },
                        &SynapseGroupInternal::getConnectivityInitHashDigest);
 
+    createMergedGroups(getModel().getSynapseGroups(), m_MergedSynapseRNGInitGroups,
+                       [&backend](const SynapseGroupInternal &sg)
+                       {
+                           return (backend.isPopulationRNGInitialisedOnDevice()
+                                   && ((backend.getNumPresynapticUpdateRNGs(sg) + backend.getNumPostsynapticUpdateRNGs(sg)) > 0));
+                       },
+                       &SynapseGroupInternal::getRNGInitHashDigest);
+
     createMergedGroups(getModel().getSynapseGroups(), m_MergedSynapseSparseInitGroups,
                        [&backend](const SynapseGroupInternal &sg)
                        {
@@ -313,6 +321,12 @@ void ModelSpecMerged::genMergedSynapseConnectivityInitGroups(const BackendBase &
     genMergedGroups(backend, memorySpaces, m_MergedSynapseConnectivityInitGroups, generateGroup);
 }
 //----------------------------------------------------------------------------
+void ModelSpecMerged::genMergedSynapseRNGInitGroups(const BackendBase &backend, BackendBase::MemorySpaces &memorySpaces,
+                                                    GenMergedGroupFn<SynapseRNGInitGroupMerged> generateGroup)
+{
+    genMergedGroups(backend, memorySpaces, m_MergedSynapseRNGInitGroups, generateGroup);
+}
+//----------------------------------------------------------------------------
 void ModelSpecMerged::genMergedSynapseSparseInitGroups(const BackendBase &backend, BackendBase::MemorySpaces &memorySpaces, 
                                                        GenMergedGroupFn<SynapseSparseInitGroupMerged> generateGroup)
 {
@@ -423,6 +437,11 @@ boost::uuids::detail::sha1::digest_type ModelSpecMerged::getHashDigest(const Bac
 
     // Concatenate hash digest of synapse connectivity init groups
     for(const auto &g : m_MergedSynapseConnectivityInitGroups) {
+        Utils::updateHash(g.getHashDigest(), hash);
+    }
+
+    // Concatenate hash digest of synapse RNG init groups
+    for(const auto &g : m_MergedSynapseRNGInitGroups) {
         Utils::updateHash(g.getHashDigest(), hash);
     }
 
@@ -622,6 +641,11 @@ boost::uuids::detail::sha1::digest_type ModelSpecMerged::getInitArchetypeHashDig
     // Concatenate hash digest of archetype synapse connectivity init group
     for(const auto &g : m_MergedSynapseConnectivityInitGroups) {
         Utils::updateHash(g.getArchetype().getConnectivityInitHashDigest(), hash);
+    }
+
+    // Concatenate hash digest of archetype synapse RNG init group
+    for(const auto &g : m_MergedSynapseRNGInitGroups) {
+        Utils::updateHash(g.getArchetype().getRNGInitHashDigest(), hash);
     }
 
     // Concatenate hash digest of archetype custom update init group

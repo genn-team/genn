@@ -628,6 +628,27 @@ void SynapseSparseInitGroupMerged::generateInit(const BackendBase &backend, Envi
 }
 
 // ----------------------------------------------------------------------------
+// GeNN::CodeGenerator::SynapseRNGInitGroupMerged
+//----------------------------------------------------------------------------
+const std::string SynapseRNGInitGroupMerged::name = "SynapseRNGInit";
+//----------------------------------------------------------------------------
+boost::uuids::detail::sha1::digest_type SynapseRNGInitGroupMerged::getHashDigest() const
+{
+    boost::uuids::detail::sha1 hash;
+
+    // Update hash with archetype RNG initialisation hash
+    Utils::updateHash(getArchetype().getRNGInitHashDigest(), hash);
+
+    // Update hash with sizes which determine how many RNGs each group requires
+    updateHash([](const SynapseGroupInternal &g) { return g.getSrcNeuronGroup()->getNumNeurons(); }, hash);
+    updateHash([](const SynapseGroupInternal &g) { return g.getTrgNeuronGroup()->getNumNeurons(); }, hash);
+    updateHash([](const SynapseGroupInternal &g) { return g.getMaxConnections(); }, hash);
+    updateHash([](const SynapseGroupInternal &g) { return g.getMaxSourceConnections(); }, hash);
+
+    return hash.get_digest();
+}
+
+//----------------------------------------------------------------------------
 // GeNN::CodeGenerator::SynapseConnectivityInitGroupMerged
 //----------------------------------------------------------------------------
 const std::string SynapseConnectivityInitGroupMerged::name = "SynapseConnectivityInit";

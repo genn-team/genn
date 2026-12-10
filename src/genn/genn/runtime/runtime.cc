@@ -316,6 +316,27 @@ void Runtime::allocate(std::optional<size_t> numRecordingTimesteps)
     for(const auto &s : getModel().getSynapseGroups()) {
         // If synapse group has individual or kernel weights
         LOGD_RUNTIME << "Allocating memory for synapse group '" << s.first << "'";
+
+        // If backend requires RNGs for this synapse group's presynaptic or postsynaptic updates, create them
+        const std::pair<const char*, size_t> updateRNGs[] = {{"pre_rng", m_Backend.get().getNumPresynapticUpdateRNGs(s.second)},
+                                                             {"post_rng", m_Backend.get().getNumPostsynapticUpdateRNGs(s.second)}};
+        for(const auto &u : updateRNGs) {
+            if(u.second > 0) {
+                auto rng = m_Backend.get().createPopulationRNG(batchSize * u.second);
+                if(rng) {
+                    // Which thread updates a synapse depends on the order in which spikes are processed
+                    LOGW_RUNTIME << "Synapse group '" << s.first << "' uses one random number generator per thread ('" << u.first << "'): "
+                                 << "the random numbers each synapse draws depend on the order in which spikes are processed so may differ between runs";
+
+                    const auto r = m_SynapseGroupArrays[&s.second].try_emplace(u.first, std::move(rng));
+                    if(!r.second) {
+                        throw std::runtime_error("Unable to allocate array with "
+                                                 "duplicate name '" + std::string{u.first} + "'");
+                    }
+                }
+            }
+        }
+
         const bool individualWeights = (s.second.getMatrixType() & SynapseMatrixWeight::INDIVIDUAL);
         const bool kernelWeights = (s.second.getMatrixType() & SynapseMatrixWeight::KERNEL);
         if (individualWeights || kernelWeights) {
@@ -529,6 +550,12 @@ void Runtime::allocate(std::optional<size_t> numRecordingTimesteps)
 
     // Push merged synapse connectivity initialisation groups
     for(const auto &m : m_ModelMerged.get().getMergedSynapseConnectivityInitGroups()) {
+        addMergedArrays(m);
+        pushMergedGroup(m);
+    }
+
+    // Push merged synapse RNG initialisation groups
+    for(const auto &m : m_ModelMerged.get().getMergedSynapseRNGInitGroups()) {
         addMergedArrays(m);
         pushMergedGroup(m);
     }

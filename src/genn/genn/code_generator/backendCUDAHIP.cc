@@ -198,8 +198,11 @@ void buildPopulationRNGEnvironment(EnvironmentGroupMergedField<G> &env, const st
         init << "rngState.v[" << i << "] = $(_rng_internal).v[" << i << "];" << std::endl;
     }
 
-    // Zero box-muller flag
+    // Zero box-muller flags
+    // **NOTE** the double-precision flag is separate and, if it is left uninitialised, a kernel
+    // which draws several normally-distributed numbers per thread can return an uninitialised 'extra' value
     init << "rngState.boxmuller_flag = 0;" << std::endl;
+    init << "rngState.boxmuller_flag_double = 0;" << std::endl;
 
     // Generate finaliser code to copy CURandState back into internal RNG state
     std::stringstream finalise;
@@ -299,6 +302,16 @@ void BackendCUDAHIP::buildPopulationRNGEnvironment(EnvironmentGroupMergedField<N
 }
 //--------------------------------------------------------------------------
 void BackendCUDAHIP::buildPopulationRNGEnvironment(EnvironmentGroupMergedField<CustomConnectivityUpdateGroupMerged> &env) const
+{
+    ::buildPopulationRNGEnvironment(env, getRandPrefix(), getPopulationRNGInternalType());
+}
+//--------------------------------------------------------------------------
+void BackendCUDAHIP::buildPopulationRNGEnvironment(EnvironmentGroupMergedField<PresynapticUpdateGroupMerged> &env) const
+{
+    ::buildPopulationRNGEnvironment(env, getRandPrefix(), getPopulationRNGInternalType());
+}
+//--------------------------------------------------------------------------
+void BackendCUDAHIP::buildPopulationRNGEnvironment(EnvironmentGroupMergedField<PostsynapticUpdateGroupMerged> &env) const
 {
     ::buildPopulationRNGEnvironment(env, getRandPrefix(), getPopulationRNGInternalType());
 }
@@ -518,7 +531,10 @@ void BackendCUDAHIP::genSynapseUpdate(CodeStream &os, FileStreamCreator, ModelSp
             else {
                 funcEnv.add(Type::Uint32.addConst(), "batch", "0");
             }
-            genPostsynapticUpdateKernel(funcEnv, modelMerged, memorySpaces, idPostsynapticStart);
+
+            // Add RNG functions to environment and generate kernel
+            EnvironmentLibrary rngEnv(funcEnv, getRNGFunctions(model.getPrecision()));
+            genPostsynapticUpdateKernel(rngEnv, modelMerged, memorySpaces, idPostsynapticStart);
         }
     }
     
@@ -957,8 +973,9 @@ void BackendCUDAHIP::genInit(CodeStream &os, FileStreamCreator, ModelSpecMerged 
         // If any sort of on-device global RNG is required
         const bool simRNGRequired = std::any_of(model.getNeuronGroups().cbegin(), model.getNeuronGroups().cend(),
                                                 [](const ModelSpec::NeuronGroupValueType &n) { return n.second.isSimRNGRequired(); });
+        const bool synapseRNGRequired = !modelMerged.getMergedSynapseRNGInitGroups().empty();
         const bool globalDeviceRNGRequired = isGlobalDeviceRNGRequired(model);
-        if(simRNGRequired || globalDeviceRNGRequired) {
+        if(simRNGRequired || synapseRNGRequired || globalDeviceRNGRequired) {
             // If no seed is specified
             if (model.getSeed() == 0) {
                 CodeStream::Scope b(initEnv.getStream());
@@ -1023,6 +1040,7 @@ void BackendCUDAHIP::genInit(CodeStream &os, FileStreamCreator, ModelSpecMerged 
     modelMerged.genMergedNeuronInitGroupStructs(os, *this);
     modelMerged.genMergedSynapseInitGroupStructs(os, *this);
     modelMerged.genMergedSynapseConnectivityInitGroupStructs(os, *this);
+    modelMerged.genMergedSynapseRNGInitGroupStructs(os, *this);
     modelMerged.genMergedSynapseSparseInitGroupStructs(os, *this);
     modelMerged.genMergedCustomUpdateInitGroupStructs(os, *this);
     modelMerged.genMergedCustomWUUpdateInitGroupStructs(os, *this);
@@ -1035,6 +1053,7 @@ void BackendCUDAHIP::genInit(CodeStream &os, FileStreamCreator, ModelSpecMerged 
     genMergedStructArrayPush(os, modelMerged.getMergedNeuronInitGroups());
     genMergedStructArrayPush(os, modelMerged.getMergedSynapseInitGroups());
     genMergedStructArrayPush(os, modelMerged.getMergedSynapseConnectivityInitGroups());
+    genMergedStructArrayPush(os, modelMerged.getMergedSynapseRNGInitGroups());
     genMergedStructArrayPush(os, modelMerged.getMergedSynapseSparseInitGroups());
     genMergedStructArrayPush(os, modelMerged.getMergedCustomUpdateInitGroups());
     genMergedStructArrayPush(os, modelMerged.getMergedCustomWUUpdateInitGroups());
@@ -1057,7 +1076,8 @@ void BackendCUDAHIP::genInit(CodeStream &os, FileStreamCreator, ModelSpecMerged 
         modelMerged.getMergedCustomWUUpdateInitGroups(), [this](const CustomUpdateWUInternal &cg){ return padKernelSize(getNumInitThreads(cg), KernelInitialize); },        
         modelMerged.getMergedCustomConnectivityUpdatePreInitGroups(), [this](const CustomConnectivityUpdateInternal& cg) { return padKernelSize(cg.getSynapseGroup()->getSrcNeuronGroup()->getNumNeurons(), KernelInitialize); },
         modelMerged.getMergedCustomConnectivityUpdatePostInitGroups(), [this](const CustomConnectivityUpdateInternal& cg) { return padKernelSize(cg.getSynapseGroup()->getTrgNeuronGroup()->getNumNeurons(), KernelInitialize); },
-        modelMerged.getMergedSynapseConnectivityInitGroups(), [this](const SynapseGroupInternal &sg){ return padKernelSize(getNumConnectivityInitThreads(sg), KernelInitialize); });
+        modelMerged.getMergedSynapseConnectivityInitGroups(), [this](const SynapseGroupInternal &sg){ return padKernelSize(getNumConnectivityInitThreads(sg), KernelInitialize); },
+        modelMerged.getMergedSynapseRNGInitGroups(), [this](const SynapseGroupInternal &sg){ return padKernelSize(getNumPresynapticUpdateRNGs(sg) + getNumPostsynapticUpdateRNGs(sg), KernelInitialize); });
 
     // Generate data structure for accessing merged groups from within sparse initialisation kernel
     genMergedKernelDataStructures(

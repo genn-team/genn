@@ -363,6 +363,19 @@ SynapseGroup::SynapseGroup(const std::string &name, SynapseMatrixType matrixType
         }
     }
     
+    // Synapse dynamics run in one thread per synapse so would need one RNG per synapse
+    if(Utils::isRNGRequired(getWUInitialiser().getSynapseDynamicsCodeTokens())) {
+        throw std::runtime_error("Synapse group '" + getName() + "': weight update model synapse dynamics code cannot currently access RNG.");
+    }
+
+    // With procedural connectivity or weights which use an RNG, $(_rng) is a stream which
+    // gets reset to regenerate each row so it cannot also be used by the presynaptic update
+    if((m_MatrixType & SynapseMatrixConnectivity::PROCEDURAL) && isPresynapticUpdateRNGRequired()
+       && (m_SparseConnectivityInitialiser.isRNGRequired() || Utils::isRNGRequired(getWUInitialiser().getVarInitialisers())))
+    {
+        throw std::runtime_error("Synapse group '" + getName() + "': presynaptic update code cannot access RNG when procedural connectivity or weights also require one.");
+    }
+
     // If synapse group has Toeplitz connectivity
     if(m_MatrixType & SynapseMatrixConnectivity::TOEPLITZ) {
         // Give an error if there is sparse connectivity initialiser code
@@ -819,6 +832,18 @@ bool SynapseGroup::isWUInitRNGRequired() const
             && m_SparseConnectivityInitialiser.isRNGRequired());
 }
 //----------------------------------------------------------------------------
+bool SynapseGroup::isPresynapticUpdateRNGRequired() const
+{
+    return (Utils::isRNGRequired(getWUInitialiser().getPreSpikeSynCodeTokens())
+            || Utils::isRNGRequired(getWUInitialiser().getPreEventSynCodeTokens()));
+}
+//----------------------------------------------------------------------------
+bool SynapseGroup::isPostsynapticUpdateRNGRequired() const
+{
+    return (Utils::isRNGRequired(getWUInitialiser().getPostSpikeSynCodeTokens())
+            || Utils::isRNGRequired(getWUInitialiser().getPostEventSynCodeTokens()));
+}
+//----------------------------------------------------------------------------
 bool SynapseGroup::isPSVarInitRequired() const
 {
     return std::any_of(getPSInitialiser().getVarInitialisers().cbegin(), getPSInitialiser().getVarInitialisers().cend(),
@@ -1218,6 +1243,17 @@ boost::uuids::detail::sha1::digest_type SynapseGroup::getDendriticDelayUpdateHas
 {
     boost::uuids::detail::sha1 hash;
     Utils::updateHash(getMaxDendriticDelayTimesteps(), hash);
+    return hash.get_digest();
+}
+//----------------------------------------------------------------------------
+boost::uuids::detail::sha1::digest_type SynapseGroup::getRNGInitHashDigest() const
+{
+    boost::uuids::detail::sha1 hash;
+    Utils::updateHash(getMatrixType(), hash);
+    Utils::updateHash(getParallelismHint(), hash);
+    Utils::updateHash(getNumThreadsPerSpike(), hash);
+    Utils::updateHash(isPresynapticUpdateRNGRequired(), hash);
+    Utils::updateHash(isPostsynapticUpdateRNGRequired(), hash);
     return hash.get_digest();
 }
 //----------------------------------------------------------------------------

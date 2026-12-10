@@ -382,6 +382,32 @@ void Backend::buildPopulationRNGEnvironment(EnvironmentGroupMergedField<CustomCo
 #endif
 }
 //--------------------------------------------------------------------------
+void Backend::buildPopulationRNGEnvironment(EnvironmentGroupMergedField<PresynapticUpdateGroupMerged> &env) const
+{
+#if defined(__HIP_PLATFORM_NVIDIA__)
+    // Superclass
+    BackendCUDAHIP::buildPopulationRNGEnvironment(env);
+#else
+    // Use internal RNG directly
+    // **NOTE** rocRand tries to be way too smart and hides the internal
+    // state of the RNGs in C++ classes so you can't perform this trick
+    env.add(getPopulationRNGInternalType(), "_rng", "$(_rng_internal)");
+#endif
+}
+//--------------------------------------------------------------------------
+void Backend::buildPopulationRNGEnvironment(EnvironmentGroupMergedField<PostsynapticUpdateGroupMerged> &env) const
+{
+#if defined(__HIP_PLATFORM_NVIDIA__)
+    // Superclass
+    BackendCUDAHIP::buildPopulationRNGEnvironment(env);
+#else
+    // Use internal RNG directly
+    // **NOTE** rocRand tries to be way too smart and hides the internal
+    // state of the RNGs in C++ classes so you can't perform this trick
+    env.add(getPopulationRNGInternalType(), "_rng", "$(_rng_internal)");
+#endif
+}
+//--------------------------------------------------------------------------
 Type::ResolvedType Backend::getPopulationRNGType() const
 {
 #if defined(__HIP_PLATFORM_NVIDIA__)

@@ -184,6 +184,38 @@ public:
 };
 IMPLEMENT_SNIPPET(StaticPulsePostLearn);
 
+class RNGPreSpike : public WeightUpdateModels::Base
+{
+public:
+    DECLARE_SNIPPET(RNGPreSpike);
+
+    SET_PRE_SPIKE_SYN_CODE("addToPost(gennrand_uniform());\n");
+};
+IMPLEMENT_SNIPPET(RNGPreSpike);
+
+class RNGPostSpike : public WeightUpdateModels::Base
+{
+public:
+    DECLARE_SNIPPET(RNGPostSpike);
+
+    SET_VARS({ {"g", "scalar"} });
+
+    SET_PRE_SPIKE_SYN_CODE("addToPost(g);\n");
+    SET_POST_SPIKE_SYN_CODE("g = gennrand_uniform();\n");
+};
+IMPLEMENT_SNIPPET(RNGPostSpike);
+
+class RNGDynamics : public WeightUpdateModels::Base
+{
+public:
+    DECLARE_SNIPPET(RNGDynamics);
+
+    SET_VARS({ {"g", "scalar"} });
+
+    SET_SYNAPSE_DYNAMICS_CODE("g = gennrand_uniform();\n");
+};
+IMPLEMENT_SNIPPET(RNGDynamics);
+
 class PostRepeatVal : public InitVarSnippet::Base
 {
 public:
@@ -1194,4 +1226,58 @@ TEST(SynapseGroup, InvalidPSOutputVar)
     }
     catch (const std::runtime_error &) {
     }
+}
+//--------------------------------------------------------------------------
+TEST(SynapseGroup, UpdateRNG)
+{
+    ModelSpec model;
+    auto *pre = model.addNeuronPopulation<EmptyNeuron>("Pre", 10, {}, {});
+    auto *post = model.addNeuronPopulation<EmptyNeuron>("Post", 10, {}, {});
+
+    // RNG can be used in presynaptic and postsynaptic spike-triggered update code
+    auto *sgPre = model.addSynapsePopulation(
+        "SynPre", SynapseMatrixType::DENSE,
+        pre, post,
+        initWeightUpdate<RNGPreSpike>(),
+        initPostsynaptic<PostsynapticModels::DeltaCurr>());
+    auto *sgPost = model.addSynapsePopulation(
+        "SynPost", SynapseMatrixType::DENSE,
+        pre, post,
+        initWeightUpdate<RNGPostSpike>({}, {{"g", 0.0}}),
+        initPostsynaptic<PostsynapticModels::DeltaCurr>());
+    auto *sgNone = model.addSynapsePopulation(
+        "SynNone", SynapseMatrixType::DENSE,
+        pre, post,
+        initWeightUpdate<StaticPulsePostLearn>({}, {{"g", 0.0}}),
+        initPostsynaptic<PostsynapticModels::DeltaCurr>());
+
+    ASSERT_TRUE(static_cast<SynapseGroupInternal*>(sgPre)->isPresynapticUpdateRNGRequired());
+    ASSERT_FALSE(static_cast<SynapseGroupInternal*>(sgPre)->isPostsynapticUpdateRNGRequired());
+    ASSERT_FALSE(static_cast<SynapseGroupInternal*>(sgPost)->isPresynapticUpdateRNGRequired());
+    ASSERT_TRUE(static_cast<SynapseGroupInternal*>(sgPost)->isPostsynapticUpdateRNGRequired());
+    ASSERT_FALSE(static_cast<SynapseGroupInternal*>(sgNone)->isPresynapticUpdateRNGRequired());
+    ASSERT_FALSE(static_cast<SynapseGroupInternal*>(sgNone)->isPostsynapticUpdateRNGRequired());
+
+    // RNG cannot be used in synapse dynamics code
+    EXPECT_THROW(
+        {
+            model.addSynapsePopulation(
+                "SynDynamics", SynapseMatrixType::DENSE,
+                pre, post,
+                initWeightUpdate<RNGDynamics>({}, {{"g", 0.0}}),
+                initPostsynaptic<PostsynapticModels::DeltaCurr>());
+        },
+        std::runtime_error);
+
+    // RNG cannot be used in presynaptic update code if procedural connectivity also requires it
+    EXPECT_THROW(
+        {
+            model.addSynapsePopulation(
+                "SynProcedural", SynapseMatrixType::PROCEDURAL,
+                pre, post,
+                initWeightUpdate<RNGPreSpike>(),
+                initPostsynaptic<PostsynapticModels::DeltaCurr>(),
+                initConnectivity<InitSparseConnectivitySnippet::FixedProbability>({{"prob", 0.1}}));
+        },
+        std::runtime_error);
 }
