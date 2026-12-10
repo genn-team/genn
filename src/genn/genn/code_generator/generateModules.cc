@@ -133,6 +133,7 @@ std::vector<std::string> generateAll(ModelSpecMerged &modelMerged, const Backend
     LOGI_CODE_GEN << "\t" << modelMerged.getMergedCustomConnectivityUpdatePostInitGroups().size() << " merged custom connectivity update postsynaptic init groups";
     LOGI_CODE_GEN << "\t" << modelMerged.getMergedSynapseInitGroups().size() << " merged synapse init groups";
     LOGI_CODE_GEN << "\t" << modelMerged.getMergedSynapseConnectivityInitGroups().size() << " merged synapse connectivity init groups";
+    LOGI_CODE_GEN << "\t" << modelMerged.getMergedSynapseRNGInitGroups().size() << " merged synapse RNG init groups";
     LOGI_CODE_GEN << "\t" << modelMerged.getMergedSynapseSparseInitGroups().size() << " merged synapse sparse init groups";
     LOGI_CODE_GEN << "\t" << modelMerged.getMergedCustomWUUpdateSparseInitGroups().size() << " merged custom WU update sparse init groups";
     LOGI_CODE_GEN << "\t" << modelMerged.getMergedCustomConnectivityUpdateSparseInitGroups().size() << " merged custom connectivity update sparse init groups";
@@ -229,6 +230,7 @@ void generateInit(FileStreamCreator streamCreator, ModelSpecMerged &modelMerged,
             modelMerged.genDynamicFieldPush(os, modelMerged.getMergedSynapseInitGroups(), backend);
 
             modelMerged.genDynamicFieldPush(os, modelMerged.getMergedSynapseConnectivityInitGroups(), backend);
+            modelMerged.genDynamicFieldPush(os, modelMerged.getMergedSynapseRNGInitGroups(), backend);
             
             modelMerged.genDynamicFieldPush(os, modelMerged.getMergedSynapseSparseInitGroups(), backend);
             modelMerged.genDynamicFieldPush(os, modelMerged.getMergedCustomWUUpdateSparseInitGroups(), backend);

@@ -372,6 +372,12 @@ protected:
     //! Does this synapse group require an RNG for it's weight update init code?
     bool isWUInitRNGRequired() const;
 
+    //! Does this synapse group require an RNG for its presynaptic spike or spike-like event triggered updates?
+    bool isPresynapticUpdateRNGRequired() const;
+
+    //! Does this synapse group require an RNG for its postsynaptic spike or spike-like event triggered updates?
+    bool isPostsynapticUpdateRNGRequired() const;
+
     //! Is var init code required for any variables in this synapse group's postsynaptic update model?
     bool isPSVarInitRequired() const;
 
@@ -460,6 +466,11 @@ protected:
     //! Generate hash of connectivity initialisation of this synapse group
     /*! NOTE: this can only be called after model is finalized */
     boost::uuids::detail::sha1::digest_type getConnectivityInitHashDigest() const;
+
+    //! Updates hash with anything, apart from sizes, which affects
+    //! how the RNGs used by presynaptic and postsynaptic updates are initialised
+    /*! NOTE: this can only be called after model is finalized */
+    boost::uuids::detail::sha1::digest_type getRNGInitHashDigest() const;
 
     //! Generate hash of host connectivity initialisation of this synapse group
     /*! NOTE: this can only be called after model is finalized */

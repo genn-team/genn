@@ -161,6 +161,10 @@ public:
     //! Different backends seed RNGs in different ways. Does this one initialise population RNGS on device?
     virtual bool isPopulationRNGInitialisedOnDevice() const final { return false; }
 
+    //! Presynaptic and postsynaptic updates use the global host RNG
+    virtual size_t getNumPresynapticUpdateRNGs(const SynapseGroupInternal&) const final { return 0; }
+    virtual size_t getNumPostsynapticUpdateRNGs(const SynapseGroupInternal&) const final { return 0; }
+
     virtual bool isPostsynapticRemapRequired() const final{ return true; }
 
     //! Backends which support batch-parallelism might require an additional host reduction phase after reduction kernels

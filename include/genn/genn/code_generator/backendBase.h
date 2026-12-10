@@ -62,6 +62,7 @@ class CustomUpdateInitGroupMerged;
 class CustomWUUpdateInitGroupMerged;
 class CustomWUUpdateSparseInitGroupMerged;
 class SynapseConnectivityInitGroupMerged;
+class SynapseRNGInitGroupMerged;
 class CustomConnectivityUpdatePreInitGroupMerged;
 class CustomConnectivityUpdatePostInitGroupMerged;
 class CustomConnectivityUpdateSparseInitGroupMerged;
@@ -324,6 +325,14 @@ public:
 
     //! Different backends seed RNGs in different ways. Does this one initialise population RNGS on device?
     virtual bool isPopulationRNGInitialisedOnDevice() const = 0;
+
+    //! How many RNGs (per batch) does this backend require for the presynaptic spike and
+    //! spike-like event triggered updates of a synapse group? Zero if it uses another RNG or none is required
+    virtual size_t getNumPresynapticUpdateRNGs(const SynapseGroupInternal &sg) const = 0;
+
+    //! How many RNGs (per batch) does this backend require for the postsynaptic spike and
+    //! spike-like event triggered updates of a synapse group? Zero if it uses another RNG or none is required
+    virtual size_t getNumPostsynapticUpdateRNGs(const SynapseGroupInternal &sg) const = 0;
 
     //! Different backends may implement synaptic plasticity differently. Does this one require a postsynaptic remapping data structure?
     virtual bool isPostsynapticRemapRequired() const = 0;

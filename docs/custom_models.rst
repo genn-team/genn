@@ -37,6 +37,9 @@ In GeNN this can be implemented by using the following functions within GeNNCode
 - ``gennrand_gamma(alpha)`` returns a number drawn from a gamma distribution with the specified shape.
 - ``gennrand_binomial(n, p)`` returns a number drawn from a binomial distribution with the specified shape.
 
+In weight update models, these functions can be used in the code triggered by presynaptic and postsynaptic spikes and spike-like events but not in synapse dynamics code.
+On GPU backends, each thread which performs these updates has its own random number generator so the numbers a given synapse draws depend on the order in which spikes are processed and are not guaranteed to be reproducible from one run to the next, even if a seed is set.
+
 -----------------------
 Initialisation snippets
 -----------------------
