@@ -17,6 +17,7 @@ Note, this documentation is under construction. If you cannot find what you are 
     upgrading
     building_networks
     simulating_networks
+    logging
     custom_models
     bibliography
 
