@@ -3,7 +3,7 @@
 #include <pybind11/stl.h>
 
 // Plog includes
-#include <plog/Appenders/ConsoleAppender.h>
+#include <plog/Appenders/IAppender.h>
 
 // GeNN includes
 #include "modelSpecInternal.h"
@@ -30,10 +30,10 @@ using namespace GeNN::CodeGenerator::HIP;
 namespace
 {
 Backend createBackend(const ModelSpecInternal &model, const std::string &outputPath, 
-                      plog::Severity backendLevel, const Preferences &preferences)
+                      plog::Severity backendLevel, const Preferences &preferences,
+                      plog::IAppender &appender)
 {
-    auto *consoleAppender = new plog::ConsoleAppender<plog::TxtFormatter>;
-    return Optimiser::createBackend(model, filesystem::path(outputPath), backendLevel, consoleAppender, preferences);
+    return Optimiser::createBackend(model, filesystem::path(outputPath), backendLevel, &appender, preferences);
 }
 }
 

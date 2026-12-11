@@ -2,14 +2,17 @@
 
 // Standard C++ includes
 #include <algorithm>
+#include <exception>
 #include <fstream>
 #include <iostream>
 #include <list>
 #include <map>
+#include <memory>
 #include <mutex>
 #include <numeric>
 #include <thread>
 #include <tuple>
+#include <type_traits>
 
 // Standard C includes
 #include <cstdlib>
@@ -481,6 +484,12 @@ KernelOptimisationOutput optimizeBlockSize(int deviceID, const cudaDeviceProp &d
 #else
     CHECK_CU_ERRORS(cuCtxCreate(&cuContext, NULL, 0, cuDevice));
 #endif
+    // Keep the context alive until workers have joined, including when a
+    // logging callback or kernel analysis throws an exception.
+    const auto destroyContext = [](CUcontext context) { cuCtxDestroy(context); };
+    std::unique_ptr<std::remove_pointer_t<CUcontext>, decltype(destroyContext)>
+        contextGuard(cuContext, destroyContext);
+
     // Get CUDA_PATH environment variable
     // **NOTE** adding CUDA_PATH/bin to path is a REQUIRED post-installation action when installing CUDA so this shouldn't be required
     filesystem::path nvccPath;
@@ -544,23 +553,45 @@ KernelOptimisationOutput optimizeBlockSize(int deviceID, const cudaDeviceProp &d
             generateRunner(outputPath, modelMerged, backend, dryRunSuffix);
         }
 
-        // Loop through modules
+        // Collect worker failures so callbacks cannot unwind out of std::thread.
+        std::vector<std::exception_ptr> workerErrors(modules.size());
         std::vector<std::thread> threads;
-        for(const auto &m : modules) {
-            // Calculate module's hash digest
-            // **NOTE** this COULD be done in thread functions but, because when using GeNN from Python,
-            // this will call into Python code it would require whole Python interface to be made thread-safe
-            const auto hashDigest = std::invoke(m.getArchetypeHashDigest, modelMerged);
+        threads.reserve(modules.size());
+        try {
+            for(size_t i = 0; i < modules.size(); i++) {
+                // Calculate hashes on the caller: Python-backed snippets may
+                // execute Python here and need their existing GIL-aware wrappers.
+                const auto hashDigest = std::invoke(modules[i].getArchetypeHashDigest, modelMerged);
 
-            // Launch thread to analyse kernels in this module (if required)
-            threads.emplace_back(analyseModule, std::cref(m), r, cuContext, hashDigest, std::cref(outputPath), std::cref(nvccPath),
-                                 std::cref(backend), std::cref(customUpdateKernels), std::cref(customTransposeUpdateKernels),
-                                 std::ref(krnlSharedSizeBytes), std::ref(krnlNumRegs), std::ref(kernelsToOptimise), std::ref(kernelsToOptimiseMutex));
+                threads.emplace_back([&, i, r, hashDigest]() {
+                    try {
+                        analyseModule(modules[i], r, cuContext, hashDigest, outputPath, nvccPath,
+                                      backend, customUpdateKernels, customTransposeUpdateKernels,
+                                      krnlSharedSizeBytes, krnlNumRegs, kernelsToOptimise, kernelsToOptimiseMutex);
+                    }
+                    catch(...) {
+                        workerErrors[i] = std::current_exception();
+                    }
+                });
+            }
+        }
+        catch(...) {
+            // A hash callback or thread creation can fail after earlier workers
+            // started. Join them before their referenced data leaves scope.
+            for(auto &t : threads) {
+                t.join();
+            }
+            throw;
         }
 
         // Join all threads
         for(auto &t : threads) {
             t.join();
+        }
+        for(const auto &error : workerErrors) {
+            if(error) {
+                std::rethrow_exception(error);
+            }
         }
 
         // Remove tempory source file
@@ -573,7 +604,7 @@ KernelOptimisationOutput optimizeBlockSize(int deviceID, const cudaDeviceProp &d
     }
 
     // Destroy context
-    CHECK_CU_ERRORS(cuCtxDestroy(cuContext));
+    CHECK_CU_ERRORS(cuCtxDestroy(contextGuard.release()));
 
     // Get properties of device architecture
     size_t warpAllocGran;
