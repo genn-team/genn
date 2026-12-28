@@ -150,7 +150,7 @@ def get_parser():
     parser = ArgumentParser()
     parser.add_argument("--duration", type=float, default=1000.0, help="Duration to simulate (ms)")
     parser.add_argument("--neuron-scale", type=float, default=1.0, help="Scaling factor to apply to number of neurons")
-    parser.add_argument("--connectivity-scale", type=float, default=1.0, help="Scaling factor to apply to number of neurons")
+    parser.add_argument("--connectivity-scale", type=float, default=1.0, help="Scaling factor to apply to number of connections")
     parser.add_argument("--kernel-profiling", action="store_true", help="Output kernel profiling data")
     parser.add_argument("--procedural-connectivity", action="store_true", help="Use procedural connectivity")
     parser.add_argument("--save-data", action="store_true", help="Save spike data (rather than plotting it)")
@@ -314,7 +314,7 @@ if __name__ == "__main__":
 
     print("Loading Model")
     duration_timesteps = int(round(args.duration / DT_MS))
-    ten_percent_timestep = duration_timesteps // 10
+    ten_percent_timestep = max(1, duration_timesteps // 10)
     model.load(num_recording_timesteps=duration_timesteps)
 
     print("Simulating")
@@ -327,7 +327,7 @@ if __name__ == "__main__":
 
         # Indicate every 10%
         if (model.timestep % ten_percent_timestep) == 0:
-            print("%u%%" % (model.timestep / 100))
+            print("%u%%" % (100 * model.timestep // duration_timesteps))
 
     sim_end_time =  perf_counter()
 
