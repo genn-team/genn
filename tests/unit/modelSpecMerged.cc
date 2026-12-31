@@ -157,6 +157,18 @@ public:
 };
 IMPLEMENT_SNIPPET(RemoveSynapseParam);
 
+class HostUpdateParam : public CustomConnectivityUpdateModels::Base
+{
+public:
+    DECLARE_SNIPPET(HostUpdateParam);
+
+    SET_PARAMS({"thresh"});
+    SET_EXTRA_GLOBAL_PARAMS({{"e", "scalar*"}});
+
+    SET_HOST_UPDATE_CODE("e[0] = thresh;\n");
+};
+IMPLEMENT_SNIPPET(HostUpdateParam);
+
 template<typename T, typename M, size_t N>
 void test(const std::pair<T, bool> (&modelModifiers)[N], M applyModifierFn)
 {
@@ -1287,6 +1299,37 @@ TEST(ModelSpecMerged, CompareCustomConnectivityUpdateParamChanges)
                 "CustomConnectivityUpdate1", "Test2", syn,
                 {{"thresh", thresh}}, {}, {}, {},
                 varRefs, {}, {});
+         });
+}
+//--------------------------------------------------------------------------
+TEST(ModelSpecMerged, CompareCustomConnectivityHostUpdateParamChanges)
+{
+    // Make array of parameter tuples to build model with and flags determining whether the hashes should match baseline
+    const std::pair<double, bool> modelModifiers[] = {
+        {1.0,   true},
+        {1.0,   true},
+        {0.0,   false}};
+
+    test(modelModifiers,
+         [](double thresh, ModelSpecInternal &model)
+         {
+            // Add two neuron group to model
+            ParamValues paramVals{{"a", 0.02}, {"b", 0.2}, {"c", -65.0}, {"d", 8.0}};
+            VarValues varVals{{"V", 0.0}, {"U", 0.0}};
+            auto *pre = model.addNeuronPopulation<NeuronModels::Izhikevich>("Pre", 10, paramVals, varVals);
+            auto *post = model.addNeuronPopulation<NeuronModels::Izhikevich>("Post", 10, paramVals, varVals);
+
+            // Create synapse group with global weights
+            auto *syn = model.addSynapsePopulation(
+                "Synapses1", SynapseMatrixType::SPARSE,
+                pre, post,
+                initWeightUpdate<WeightUpdateModels::StaticPulse>({}, {{"g", 1.0}}),
+                initPostsynaptic<PostsynapticModels::DeltaCurr>());
+
+            // Add custom connectivity update with only host update code
+            model.addCustomConnectivityUpdate<HostUpdateParam>(
+                "CustomConnectivityUpdate1", "Test2", syn,
+                {{"thresh", thresh}});
          });
 }
 //--------------------------------------------------------------------------
