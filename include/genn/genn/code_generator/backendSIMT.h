@@ -109,6 +109,12 @@ public:
     //! Add $(_rng) to environment based on $(_rng_internal) field with any initialisers and destructors required
     virtual void buildPopulationRNGEnvironment(EnvironmentGroupMergedField<CustomConnectivityUpdateGroupMerged> &env) const = 0;
 
+    //! Add $(_rng) to environment based on $(_rng_internal) field with any initialisers and destructors required
+    virtual void buildPopulationRNGEnvironment(EnvironmentGroupMergedField<PresynapticUpdateGroupMerged> &env) const = 0;
+
+    //! Add $(_rng) to environment based on $(_rng_internal) field with any initialisers and destructors required
+    virtual void buildPopulationRNGEnvironment(EnvironmentGroupMergedField<PostsynapticUpdateGroupMerged> &env) const = 0;
+
     //! Generate code to skip ahead local copy of global RNG
     virtual std::string genGlobalRNGSkipAhead(CodeStream &os, const std::string &sequence) const = 0;
 
@@ -145,6 +151,12 @@ public:
 
     virtual bool isGlobalHostRNGRequired(const ModelSpecInternal &model) const final;
     virtual bool isGlobalDeviceRNGRequired(const ModelSpecInternal &model) const final;
+
+    //! Presynaptic updates use one RNG per thread of the presynaptic update kernel
+    virtual size_t getNumPresynapticUpdateRNGs(const SynapseGroupInternal &sg) const final;
+
+    //! Postsynaptic updates use one RNG per thread of the postsynaptic update kernel
+    virtual size_t getNumPostsynapticUpdateRNGs(const SynapseGroupInternal &sg) const final;
 
     virtual bool isPostsynapticRemapRequired() const final { return true; }
 

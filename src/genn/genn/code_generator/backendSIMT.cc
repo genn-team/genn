@@ -157,6 +157,20 @@ bool BackendSIMT::isGlobalDeviceRNGRequired(const ModelSpecInternal &model) cons
     return false;
 }
 //--------------------------------------------------------------------------
+size_t BackendSIMT::getNumPresynapticUpdateRNGs(const SynapseGroupInternal &sg) const
+{
+    // **NOTE** padded so every thread which the kernel launches for this group has its own RNG
+    return (sg.isPresynapticUpdateRNGRequired()
+            ? padKernelSize(getNumPresynapticUpdateThreads(sg, getPreferences()), KernelPresynapticUpdate) : 0);
+}
+//--------------------------------------------------------------------------
+size_t BackendSIMT::getNumPostsynapticUpdateRNGs(const SynapseGroupInternal &sg) const
+{
+    // **NOTE** padded so every thread which the kernel launches for this group has its own RNG
+    return (sg.isPostsynapticUpdateRNGRequired()
+            ? padKernelSize(getNumPostsynapticUpdateThreads(sg), KernelPostsynapticUpdate) : 0);
+}
+//--------------------------------------------------------------------------
 size_t BackendSIMT::getNumInitialisationRNGStreams(const ModelSpecMerged &modelMerged) const
 {
     // Calculate total number of threads used for neuron initialisation group
@@ -192,6 +206,13 @@ size_t BackendSIMT::getNumInitialisationRNGStreams(const ModelSpecMerged &modelM
                                                [this](const SynapseGroupInternal &sg)
                                                {
                                                    return padKernelSize(getNumConnectivityInitThreads(sg), KernelInitialize);
+                                               });
+
+    // Add on total number of threads used for initialising presynaptic and postsynaptic update RNGs
+    numInitThreads += getNumMergedGroupThreads(modelMerged.getMergedSynapseRNGInitGroups(),
+                                               [this](const SynapseGroupInternal &sg)
+                                               {
+                                                   return padKernelSize(getNumPresynapticUpdateRNGs(sg) + getNumPostsynapticUpdateRNGs(sg), KernelInitialize);
                                                });
 
     // Add on total number of threads used for sparse synapse initialisation
@@ -739,6 +760,15 @@ void BackendSIMT::genPresynapticUpdateKernel(EnvironmentExternalBase &env, Model
             const unsigned int batchSize = modelMerged.getModel().getBatchSize();
             buildStandardEnvironment(groupEnv, batchSize);
 
+            // If presynaptic update code requires an RNG, add field for this thread's
+            // RNG and add it to environment so it is loaded and stored once per thread
+            if(sg.getArchetype().isPresynapticUpdateRNGRequired()) {
+                groupEnv.addField(getPopulationRNGType().createPointer(), "_rng_internal", "preRNG",
+                                  [](const auto &runtime, const auto &g, size_t) { return runtime.getArray(g, "pre_rng"); },
+                                  "($(id) * " + std::to_string(batchSize) + ") + $(batch)");
+                buildPopulationRNGEnvironment(groupEnv);
+            }
+
             // Generate preamble
             presynapticUpdateStrategy->genPreamble(groupEnv, sg, *this);
 
@@ -786,6 +816,15 @@ void BackendSIMT::genPostsynapticUpdateKernel(EnvironmentExternalBase &env, Mode
             // Generate index calculation code
             const unsigned int batchSize = modelMerged.getModel().getBatchSize();
             buildStandardEnvironment(groupEnv, batchSize);
+
+            // If postsynaptic update code requires an RNG, add field for this thread's
+            // RNG and add it to environment so it is loaded and stored once per thread
+            if(sg.getArchetype().isPostsynapticUpdateRNGRequired()) {
+                groupEnv.addField(getPopulationRNGType().createPointer(), "_rng_internal", "postRNG",
+                                  [](const auto &runtime, const auto &g, size_t) { return runtime.getArray(g, "post_rng"); },
+                                  "($(id) * " + std::to_string(batchSize) + ") + $(batch)");
+                buildPopulationRNGEnvironment(groupEnv);
+            }
 
             // generate the code for processing spike-like events
             const auto &model = modelMerged.getModel();
@@ -1691,6 +1730,57 @@ void BackendSIMT::genInitializeKernel(EnvironmentExternalBase &env, ModelSpecMer
                 // **NOTE** in this case, row length gets zeroed by a memset call in backend
                 else {
                     sg.generateSparseColumnInit(groupEnv);
+                }
+            }
+        });
+    env.getStream() << std::endl;
+
+    env.getStream() << "// ------------------------------------------------------------------------" << std::endl;
+    env.getStream() << "// Synapse groups with presynaptic or postsynaptic update RNGs" << std::endl;
+    genParallelGroup<SynapseRNGInitGroupMerged>(
+        env, modelMerged, memorySpaces, idStart, &ModelSpecMerged::genMergedSynapseRNGInitGroups,
+        [this](const SynapseGroupInternal &sg) { return padKernelSize(getNumPresynapticUpdateRNGs(sg) + getNumPostsynapticUpdateRNGs(sg), KernelInitialize); },
+        [&modelMerged, batchSize, this](EnvironmentExternalBase &env, SynapseRNGInitGroupMerged &sg)
+        {
+            EnvironmentGroupMergedField<SynapseRNGInitGroupMerged> groupEnv(env, sg);
+
+            // The first threads of the group initialise the presynaptic update RNGs and the following ones the postsynaptic
+            // update RNGs so each RNG is initialised with a sequence derived from the GLOBAL id of a different thread
+            groupEnv.addField(Type::Uint32.addConst(), "_num_pre_rng", Type::Uint32, "numPreRNG",
+                              [this](const SynapseGroupInternal &sg, size_t) { return static_cast<unsigned int>(getNumPresynapticUpdateRNGs(sg)); });
+            groupEnv.addField(Type::Uint32.addConst(), "_num_post_rng", Type::Uint32, "numPostRNG",
+                              [this](const SynapseGroupInternal &sg, size_t) { return static_cast<unsigned int>(getNumPostsynapticUpdateRNGs(sg)); });
+
+            const std::string batchSizeStr = std::to_string(batchSize);
+            const std::string sequence = "(b * " + std::to_string(getNumInitialisationRNGStreams(modelMerged)) + ") + id";
+            if(sg.getArchetype().isPresynapticUpdateRNGRequired()) {
+                groupEnv.addField(getPopulationRNGType().createPointer(), "_pre_rng", "preRNG",
+                                  [](const auto &runtime, const auto &g, size_t) { return runtime.getArray(g, "pre_rng"); });
+
+                groupEnv.print("if($(id) < $(_num_pre_rng))");
+                {
+                    CodeStream::Scope b(groupEnv.getStream());
+                    groupEnv.getStream() << "for(unsigned int b = 0; b < " << batchSizeStr << "; b++)";
+                    {
+                        CodeStream::Scope b(groupEnv.getStream());
+                        genPopulationRNGInit(groupEnv.getStream(), printSubs("$(_pre_rng)[($(id) * " + batchSizeStr + ") + b]", groupEnv),
+                                             "deviceRNGSeed", sequence);
+                    }
+                }
+            }
+            if(sg.getArchetype().isPostsynapticUpdateRNGRequired()) {
+                groupEnv.addField(getPopulationRNGType().createPointer(), "_post_rng", "postRNG",
+                                  [](const auto &runtime, const auto &g, size_t) { return runtime.getArray(g, "post_rng"); });
+
+                groupEnv.print("if($(id) >= $(_num_pre_rng) && $(id) < ($(_num_pre_rng) + $(_num_post_rng)))");
+                {
+                    CodeStream::Scope b(groupEnv.getStream());
+                    groupEnv.getStream() << "for(unsigned int b = 0; b < " << batchSizeStr << "; b++)";
+                    {
+                        CodeStream::Scope b(groupEnv.getStream());
+                        genPopulationRNGInit(groupEnv.getStream(), printSubs("$(_post_rng)[(($(id) - $(_num_pre_rng)) * " + batchSizeStr + ") + b]", groupEnv),
+                                             "deviceRNGSeed", sequence);
+                    }
                 }
             }
         });

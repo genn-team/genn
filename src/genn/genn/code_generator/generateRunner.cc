@@ -347,6 +347,11 @@ void GeNN::CodeGenerator::generateRunner(const filesystem::path &outputPath, Mod
         m.generateRunner(backend, definitions);
     }
 
+    // Loop through merged synapse RNG initialisation groups
+    for(const auto &m : modelMerged.getMergedSynapseRNGInitGroups()) {
+        m.generateRunner(backend, definitions);
+    }
+
     // Loop through merged sparse synapse init groups
     for(const auto &m : modelMerged.getMergedSynapseSparseInitGroups()) {
         m.generateRunner(backend, definitions);

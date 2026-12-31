@@ -17,6 +17,9 @@ from pygenn import (create_current_source_model,
 # Neuron model which does nothing
 empty_neuron_model = create_neuron_model("empty")
 
+# Neuron model which spikes every timestep
+spike_neuron_model = create_neuron_model("spike", threshold_condition_code="true")
+
 @pytest.mark.flaky
 @pytest.mark.parametrize("precision", [types.Double, types.Float])
 def test_sim(make_model, backend, precision, batch_size):
@@ -58,6 +61,21 @@ def test_sim(make_model, backend, precision, batch_size):
         pre_vars=[("preUniform", "scalar"), ("preNormal", "scalar")],
         post_vars=[("postUniform", "scalar"), ("postNormal", "scalar")])
 
+    weight_update_model = create_weight_update_model(
+        "weight_update",
+        pre_spike_syn_code=
+        """
+        preUniform = gennrand_uniform();
+        preNormal = gennrand_normal();
+        """,
+        post_spike_syn_code=
+        """
+        postUniform = gennrand_uniform();
+        postNormal = gennrand_normal();
+        """,
+        vars=[("preUniform", "scalar"), ("preNormal", "scalar"),
+              ("postUniform", "scalar"), ("postNormal", "scalar")])
+
     model = make_model(precision, "test_sim", backend=backend)
     model.batch_size = batch_size
 
@@ -84,6 +102,18 @@ def test_sim(make_model, backend, precision, batch_size):
         custom_connectivity_update_model, {}, {}, {"preUniform": 0.0, "preNormal": 0.0},
         {"postUniform": 0.0, "postNormal": 0.0}, {}, {}, {})
 
+    # Add two populations which spike every timestep and connect them with synapses
+    # which draw random numbers in response to pre and postsynaptic spikes
+    pre_spike_n_pop = model.add_neuron_population("PreSpikeNeurons", 32, spike_neuron_model)
+    post_spike_n_pop = model.add_neuron_population("PostSpikeNeurons", 32, spike_neuron_model)
+    spike_s_pop = model.add_synapse_population(
+        "SpikeSynapses", "DENSE",
+        pre_spike_n_pop, post_spike_n_pop,
+        init_weight_update(weight_update_model, {},
+                           {"preUniform": 0.0, "preNormal": 0.0,
+                            "postUniform": 0.0, "postNormal": 0.0}),
+        init_postsynaptic("DeltaCurr"))
+
     # Build model and load
     model.build()
     model.load()
@@ -101,32 +131,46 @@ def test_sim(make_model, backend, precision, batch_size):
     confidence_interval = 0.0001
 
     # Run for 1000 timesteps
+    # **NOTE** spikes emitted in one timestep trigger synaptic updates in
+    # the next so synapses are only sampled from the second timestep
     shape = (1000, batch_size * 1000)
+    syn_shape = (999, batch_size * 32 * 32)
     samples = [
-        (n_pop, "uniform", n_pop.vars, stats.uniform.cdf, np.empty(shape)),
-        (n_pop, "normal", n_pop.vars, stats.norm.cdf, np.empty(shape)),
-        (cs_pop, "uniform", cs_pop.vars, stats.uniform.cdf, np.empty(shape)),
-        (cs_pop, "normal", cs_pop.vars, stats.norm.cdf, np.empty(shape)),
-        (ccu, "preUniform", ccu.pre_vars, stats.uniform.cdf, np.empty((1000, 1000))),
-        (ccu, "preNormal", ccu.pre_vars, stats.norm.cdf, np.empty((1000, 1000))),
-        (ccu, "postUniform", ccu.post_vars, stats.uniform.cdf, np.empty((1000, 1000))),
-        (ccu, "postNormal", ccu.post_vars, stats.norm.cdf, np.empty((1000, 1000)))]
+        (n_pop, "uniform", n_pop.vars, stats.uniform.cdf, np.empty(shape), 0),
+        (n_pop, "normal", n_pop.vars, stats.norm.cdf, np.empty(shape), 0),
+        (cs_pop, "uniform", cs_pop.vars, stats.uniform.cdf, np.empty(shape), 0),
+        (cs_pop, "normal", cs_pop.vars, stats.norm.cdf, np.empty(shape), 0),
+        (ccu, "preUniform", ccu.pre_vars, stats.uniform.cdf, np.empty((1000, 1000)), 0),
+        (ccu, "preNormal", ccu.pre_vars, stats.norm.cdf, np.empty((1000, 1000)), 0),
+        (ccu, "postUniform", ccu.post_vars, stats.uniform.cdf, np.empty((1000, 1000)), 0),
+        (ccu, "postNormal", ccu.post_vars, stats.norm.cdf, np.empty((1000, 1000)), 0),
+        (spike_s_pop, "preUniform", spike_s_pop.vars, stats.uniform.cdf, np.empty(syn_shape), 1),
+        (spike_s_pop, "preNormal", spike_s_pop.vars, stats.norm.cdf, np.empty(syn_shape), 1),
+        (spike_s_pop, "postUniform", spike_s_pop.vars, stats.uniform.cdf, np.empty(syn_shape), 1),
+        (spike_s_pop, "postNormal", spike_s_pop.vars, stats.norm.cdf, np.empty(syn_shape), 1)]
     while model.timestep < 1000:
         model.step_time()
         model.custom_update("Connectivity")
 
         # Loop through samples
-        for pop, var_name, vars, _, data in samples:
-            vars[var_name].pull_from_device()
-            
-            # Copy data into array
-            data[model.timestep - 1,:] = vars[var_name].view[:].flatten()
+        for pop, var_name, vars, _, data, skip in samples:
+            if model.timestep > skip:
+                vars[var_name].pull_from_device()
+
+                # Copy data into array
+                data[model.timestep - 1 - skip,:] = vars[var_name].view[:].flatten()
 
     # Check all p-values exceed confidence internal
-    for pop, var_name, _, cdf, data in samples:
+    for pop, var_name, _, cdf, data, _ in samples:
         p = stats.kstest(data.flatten(), cdf).pvalue
         if p < confidence_interval:
             assert False, f"'{pop.name}' '{var_name}' initialisation fails KS test (p={p})"
+
+    # Check that synapses updated by different threads, and by the presynaptic and
+    # postsynaptic updates, do not draw the same values i.e. their RNGs are seeded differently
+    last_normal = np.concatenate([data[-1] for pop, var_name, _, _, data, _ in samples
+                                  if pop is spike_s_pop and var_name.endswith("Normal")])
+    assert len(np.unique(last_normal)) > (0.9 * len(last_normal))
 
 @pytest.mark.flaky
 @pytest.mark.parametrize("precision", [types.Double, types.Float])

@@ -74,6 +74,9 @@ public:
     //! Get merged synapse groups which require connectivity initialisation
     const std::vector<SynapseConnectivityInitGroupMerged> &getMergedSynapseConnectivityInitGroups() const{ return m_MergedSynapseConnectivityInitGroups; }
 
+    //! Get merged synapse groups whose presynaptic or postsynaptic update RNGs require initialisation
+    const std::vector<SynapseRNGInitGroupMerged> &getMergedSynapseRNGInitGroups() const{ return m_MergedSynapseRNGInitGroups; }
+
     //! Get merged synapse groups with sparse connectivity which require initialisation
     const std::vector<SynapseSparseInitGroupMerged> &getMergedSynapseSparseInitGroups() const{ return m_MergedSynapseSparseInitGroups; }
 
@@ -165,6 +168,8 @@ public:
                                     GenMergedGroupFn<SynapseInitGroupMerged> generateGroup);
     void genMergedSynapseConnectivityInitGroups(const BackendBase &backend, BackendBase::MemorySpaces &memorySpaces, 
                                                 GenMergedGroupFn<SynapseConnectivityInitGroupMerged> generateGroup);
+    void genMergedSynapseRNGInitGroups(const BackendBase &backend, BackendBase::MemorySpaces &memorySpaces,
+                                       GenMergedGroupFn<SynapseRNGInitGroupMerged> generateGroup);
     void genMergedSynapseSparseInitGroups(const BackendBase &backend, BackendBase::MemorySpaces &memorySpaces, 
                                           GenMergedGroupFn<SynapseSparseInitGroupMerged> generateGroup);
     void genMergedCustomWUUpdateSparseInitGroups(const BackendBase &backend, BackendBase::MemorySpaces &memorySpaces, 
@@ -188,6 +193,7 @@ public:
     void genMergedCustomWUUpdateInitGroupStructs(CodeStream &os, const BackendBase &backend) const { genMergedStructures(os, backend, m_MergedCustomWUUpdateInitGroups); }
     void genMergedSynapseInitGroupStructs(CodeStream &os, const BackendBase &backend) const { genMergedStructures(os, backend, m_MergedSynapseInitGroups); }
     void genMergedSynapseConnectivityInitGroupStructs(CodeStream &os, const BackendBase &backend) const { genMergedStructures(os, backend, m_MergedSynapseConnectivityInitGroups); }
+    void genMergedSynapseRNGInitGroupStructs(CodeStream &os, const BackendBase &backend) const { genMergedStructures(os, backend, m_MergedSynapseRNGInitGroups); }
     void genMergedSynapseSparseInitGroupStructs(CodeStream &os, const BackendBase &backend) const { genMergedStructures(os, backend, m_MergedSynapseSparseInitGroups); }
     void genMergedCustomWUUpdateSparseInitGroupStructs(CodeStream &os, const BackendBase &backend) const { genMergedStructures(os, backend, m_MergedCustomWUUpdateSparseInitGroups); }
     void genMergedCustomConnectivityUpdatePreInitStructs(CodeStream &os, const BackendBase &backend) const { genMergedStructures(os, backend, m_MergedCustomConnectivityUpdatePreInitGroups); }
@@ -431,6 +437,9 @@ private:
 
     //! Merged synapse groups which require connectivity initialisation
     std::vector<SynapseConnectivityInitGroupMerged> m_MergedSynapseConnectivityInitGroups;
+
+    //! Merged synapse groups whose presynaptic or postsynaptic update RNGs require initialisation
+    std::vector<SynapseRNGInitGroupMerged> m_MergedSynapseRNGInitGroups;
 
     //! Merged synapse groups with sparse connectivity which require initialisation
     std::vector<SynapseSparseInitGroupMerged> m_MergedSynapseSparseInitGroups;

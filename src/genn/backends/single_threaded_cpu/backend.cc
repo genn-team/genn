@@ -412,11 +412,14 @@ void Backend::genSynapseUpdate(CodeStream &os, FileStreamCreator, ModelSpecMerge
     EnvironmentLibrary backendEnv(synapseUpdate, backendFunctions);
     EnvironmentLibrary synapseUpdateEnv(backendEnv, StandardLibrary::getMathsFunctions());
 
+    // Presynaptic and postsynaptic update code can draw from host RNG
+    EnvironmentLibrary rngEnv(synapseUpdateEnv, StandardLibrary::getHostRNGFunctions(modelMerged.getModel().getPrecision()));
+
     synapseUpdateEnv.getStream() << "void updateSynapses(" << modelMerged.getModel().getTimePrecision().getName() << " t)";
     {
         CodeStream::Scope b(synapseUpdateEnv.getStream());
 
-        EnvironmentExternal funcEnv(synapseUpdateEnv);
+        EnvironmentExternal funcEnv(rngEnv);
         funcEnv.add(modelMerged.getModel().getTimePrecision().addConst(), "t", "t");
         funcEnv.add(Type::Uint32.addConst(), "batch", "0");
         funcEnv.add(modelMerged.getModel().getTimePrecision().addConst(), "dt", 
@@ -1721,11 +1724,13 @@ bool Backend::isGlobalHostRNGRequired(const ModelSpecInternal &model) const
         return true;
     }
 
-    // If any synapse groups require an RNG for weight update model initialisation, return true
+    // If any synapse groups require an RNG for weight update model initialisation or
+    // for presynaptic or postsynaptic updates, return true
     if(std::any_of(model.getSynapseGroups().cbegin(), model.getSynapseGroups().cend(),
                    [](const ModelSpec::SynapseGroupValueType &s)
                    {
-                       return (s.second.isWUInitRNGRequired() || s.second.getSparseConnectivityInitialiser().isHostRNGRequired());
+                       return (s.second.isWUInitRNGRequired() || s.second.getSparseConnectivityInitialiser().isHostRNGRequired()
+                               || s.second.isPresynapticUpdateRNGRequired() || s.second.isPostsynapticUpdateRNGRequired());
                    }))
     {
         return true;

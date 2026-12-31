@@ -300,6 +300,31 @@ private:
 
 
 // ----------------------------------------------------------------------------
+// GeNN::CodeGenerator::SynapseRNGInitGroupMerged
+//----------------------------------------------------------------------------
+//! Merged group used to initialise the RNGs used by presynaptic and postsynaptic updates
+class GENN_EXPORT SynapseRNGInitGroupMerged : public GroupMerged<SynapseGroupInternal>
+{
+public:
+    using GroupMerged::GroupMerged;
+
+    boost::uuids::detail::sha1::digest_type getHashDigest() const;
+
+    //----------------------------------------------------------------------------
+    // Public API
+    //----------------------------------------------------------------------------
+    void generateRunner(const BackendBase &backend, CodeStream &definitions) const
+    {
+        generateRunnerBase(backend, definitions, name);
+    }
+
+    //----------------------------------------------------------------------------
+    // Static constants
+    //----------------------------------------------------------------------------
+    static const std::string name;
+};
+
+// ----------------------------------------------------------------------------
 // GeNN::CodeGenerator::SynapseConnectivityHostInitGroupMerged
 //----------------------------------------------------------------------------
 class GENN_EXPORT SynapseConnectivityHostInitGroupMerged : public GroupMerged<SynapseGroupInternal>

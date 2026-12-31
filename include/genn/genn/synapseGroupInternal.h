@@ -67,6 +67,8 @@ public:
     using SynapseGroup::isPostsynapticOutputRequired;
     using SynapseGroup::isProceduralConnectivityRNGRequired;
     using SynapseGroup::isWUInitRNGRequired;
+    using SynapseGroup::isPresynapticUpdateRNGRequired;
+    using SynapseGroup::isPostsynapticUpdateRNGRequired;
     using SynapseGroup::isPSVarInitRequired;
     using SynapseGroup::isWUVarInitRequired;
     using SynapseGroup::isWUPreVarInitRequired;
@@ -87,6 +89,7 @@ public:
     using SynapseGroup::getPSInitHashDigest;
     using SynapseGroup::getPreOutputInitHashDigest;
     using SynapseGroup::getConnectivityInitHashDigest;
+    using SynapseGroup::getRNGInitHashDigest;
     using SynapseGroup::getConnectivityHostInitHashDigest;
     using SynapseGroup::getVarLocationHashDigest;
 };
