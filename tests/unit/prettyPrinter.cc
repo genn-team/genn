@@ -35,7 +35,7 @@ TEST(PrettyPrinter, Printf)
         const auto tokens = Scanner::scanSource("printf(\"hello\");", errorHandler);
         prettyPrintStatements(tokens, {}, env, errorHandler, nullptr, nullptr);
 
-        ASSERT_EQ(stringStream.str(), "printf(\"hello\");\n");
+        ASSERT_EQ(stringStream.str(), "printf((\"hello\"));\n");
     }
 
     // Printf with arguments
@@ -47,7 +47,7 @@ TEST(PrettyPrinter, Printf)
         const auto tokens = Scanner::scanSource("printf(\"hello %d, %f\", 12, 15.0f);", errorHandler);
         prettyPrintStatements(tokens, {}, env, errorHandler, nullptr, nullptr);
 
-        ASSERT_EQ(stringStream.str(), "printf(\"hello %d, %f\", 12, 15.0f);\n");
+        ASSERT_EQ(stringStream.str(), "printf((\"hello %d, %f\"), (12), (15.0f));\n");
     }
  
 }
@@ -73,15 +73,13 @@ TEST(PrettyPrinter, ArgumentParentheses)
             return stringStream.str();
         };
 
-    // Arguments containing operators should be parenthesised
+    // All arguments and array indices should be parenthesised
     ASSERT_EQ(prettyPrint("func(1 + 2);"), "((10 - (1 + 2)) % 5);\n");
     ASSERT_EQ(prettyPrint("func(1 ? 2 : 3);"), "((10 - (1 ? 2 : 3)) % 5);\n");
     ASSERT_EQ(prettyPrint("func(-1);"), "((10 - (-1)) % 5);\n");
     ASSERT_EQ(prettyPrint("array[1 + 2];"), "array[(10 - (1 + 2)) % 5];\n");
-
-    // Other arguments should be unchanged
-    ASSERT_EQ(prettyPrint("func(1);"), "((10 - 1) % 5);\n");
-    ASSERT_EQ(prettyPrint("func((1 + 2));"), "((10 - (1 + 2)) % 5);\n");
-    ASSERT_EQ(prettyPrint("func(func(1));"), "((10 - ((10 - 1) % 5)) % 5);\n");
-    ASSERT_EQ(prettyPrint("func(array[1]);"), "((10 - array[(10 - 1) % 5]) % 5);\n");
+    ASSERT_EQ(prettyPrint("func(1);"), "((10 - (1)) % 5);\n");
+    ASSERT_EQ(prettyPrint("func((1 + 2));"), "((10 - ((1 + 2))) % 5);\n");
+    ASSERT_EQ(prettyPrint("func(func(1));"), "((10 - (((10 - (1)) % 5))) % 5);\n");
+    ASSERT_EQ(prettyPrint("func(array[1]);"), "((10 - (array[(10 - (1)) % 5])) % 5);\n");
 }
