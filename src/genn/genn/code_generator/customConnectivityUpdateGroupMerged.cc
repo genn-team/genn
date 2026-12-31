@@ -256,9 +256,9 @@ void CustomConnectivityUpdateGroupMerged::generateUpdate(const BackendBase &back
                 // Loop through all batches and copy custom connectivity update variable references from end of row over synapse to be deleted
                 removeSynapse << "for(int b = 0; b < " << batchSize << "; b++)";
                 {
-                    CodeStream::Scope b(addSynapse);
+                    CodeStream::Scope b(removeSynapse);
                     removeSynapse << "$(_" << ccuVarRefs[i].name << ")[(b * $(_syn_stride)) + $(id_syn)] = ";
-                    removeSynapse << "$(_" << ccuVarRefs[i].name << ")[(b * $(_syn_stride)) + $(id_syn)];" << std::endl;
+                    removeSynapse << "$(_" << ccuVarRefs[i].name << ")[(b * $(_syn_stride)) + lastIdx];" << std::endl;
                 }
             }
             // Otherwise, copy custom connectivity update variable references from end of row over synapse to be deleted
