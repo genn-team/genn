@@ -117,7 +117,7 @@ private:
         m_CallArguments.emplace(std::piecewise_construct,
                                 std::forward_as_tuple(true),
                                 std::forward_as_tuple());
-        m_CallArguments.top().second.push_back(environment.getString());
+        m_CallArguments.top().second.push_back("(" + environment.getString() + ")");
 
         // Pretty print array
         // **NOTE** like with Expression::Call, when this reaches an
@@ -159,7 +159,7 @@ private:
             a->accept(*this);
             
             // Add pretty printed argument to vector
-            arguments.push_back(environment.getString());
+            arguments.push_back("(" + environment.getString() + ")");
          }
 
         // Restore old environment
