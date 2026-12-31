@@ -37,6 +37,7 @@ from textwrap import dedent
 from warnings import warn
 from weakref import proxy
 from ._genn import generate_code, init_logging
+from ._logging import _appenders
 from ._deprecated import deprecated
 from .model_preprocessor import _get_snippet, _get_var_init, _prepare_param_vals
 
@@ -201,7 +202,9 @@ class GeNNModel(ModelSpec):
 
         # Initialise GeNN logging
         init_logging(genn_log_level, code_gen_log_level, 
-                     transpiler_log_level, runtime_log_level)
+                     transpiler_log_level, runtime_log_level,
+                     _appenders["genn"], _appenders["code_generator"],
+                     _appenders["transpiler"], _appenders["runtime"])
         
         self._built = False
         self._loaded = False
@@ -682,7 +685,8 @@ class GeNNModel(ModelSpec):
         
         # Create backend
         self._backend = self._backend_module._create_backend(
-            self, output_path, self.backend_log_level, self._preferences)
+            self, output_path, self.backend_log_level, self._preferences,
+            _appenders["backend"])
 
         # Generate code
         self._model_merged = generate_code(self, self._backend, output_path,

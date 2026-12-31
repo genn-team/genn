@@ -3,9 +3,11 @@
 #include <pybind11/pybind11.h>
 #include <pybind11/stl.h>
 
+#include <functional>
+
 // Plog includes
 #include <plog/Severity.h>
-#include <plog/Appenders/ConsoleAppender.h>
+#include <plog/Appenders/IAppender.h>
 
 // GeNN includes
 #include "currentSource.h"
@@ -17,6 +19,7 @@
 #include "initSparseConnectivitySnippet.h"
 #include "initToeplitzConnectivitySnippet.h"
 #include "initVarSnippet.h"
+#include "logging.h"
 #include "modelSpecInternal.h"
 #include "neuronModels.h"
 #include "postsynapticModels.h"
@@ -61,6 +64,20 @@ using namespace pybind11::literals;
 //----------------------------------------------------------------------------
 namespace
 {
+//----------------------------------------------------------------------------
+// PyAppender
+//----------------------------------------------------------------------------
+class PyAppender : public plog::IAppender
+{
+public:
+    using plog::IAppender::IAppender;
+
+    void write(const plog::Record &record) override
+    {
+        PYBIND11_OVERRIDE_PURE(void, plog::IAppender, write, std::cref(record));
+    }
+};
+
 //----------------------------------------------------------------------------
 // PySnippet
 //----------------------------------------------------------------------------
@@ -255,13 +272,6 @@ const CodeGenerator::ModelSpecMerged *generateCode(ModelSpecInternal &model, Cod
     return modelMerged;
 }
 
-void initLogging(plog::Severity gennLevel, plog::Severity codeGeneratorLevel, 
-                 plog::Severity runtimeLevel, plog::Severity transpilerLevel)
-{
-    auto *consoleAppender = new plog::ConsoleAppender<plog::TxtFormatter>;
-    Logging::init(gennLevel, codeGeneratorLevel, runtimeLevel, transpilerLevel,
-                  consoleAppender, consoleAppender, consoleAppender, consoleAppender);
-}
 }
 
 //----------------------------------------------------------------------------
@@ -280,6 +290,26 @@ PYBIND11_MODULE(_genn, m)
         .value("INFO", plog::Severity::info)
         .value("DEBUG", plog::Severity::debug)
         .value("VERBOSE", plog::Severity::verbose);
+
+    //------------------------------------------------------------------------
+    // Native logging
+    //------------------------------------------------------------------------
+    pybind11::class_<plog::Record>(m, "Record")
+        .def_property_readonly("time", [](const plog::Record &record)
+        {
+            const auto &time = record.getTime();
+            return static_cast<double>(time.time) + static_cast<double>(time.millitm) / 1000.0;
+        })
+        .def_property_readonly("severity", &plog::Record::getSeverity)
+        .def_property_readonly("tid", &plog::Record::getTid)
+        .def_property_readonly("line", &plog::Record::getLine)
+        .def_property_readonly("message", &plog::Record::getMessage)
+        .def_property_readonly("func", &plog::Record::getFunc)
+        .def_property_readonly("file", &plog::Record::getFile);
+
+    pybind11::class_<plog::IAppender, PyAppender>(m, "IAppender")
+        .def(pybind11::init<>())
+        .def("write", &plog::IAppender::write);
 
     pybind11::enum_<SynapseMatrixConnectivity>(m, "SynapseMatrixConnectivity", DOC(SynapseMatrixConnectivity))
         WRAP_ENUM(SynapseMatrixConnectivity, DENSE)
@@ -387,7 +417,9 @@ PYBIND11_MODULE(_genn, m)
     // Free functions
     //------------------------------------------------------------------------
     m.def("generate_code", &generateCode, pybind11::return_value_policy::take_ownership);
-    m.def("init_logging", &initLogging);
+    m.def("init_logging", &Logging::init,
+          "genn_level"_a, "code_generator_level"_a, "transpiler_level"_a, "runtime_level"_a,
+          "genn_appender"_a, "code_generator_appender"_a, "transpiler_appender"_a, "runtime_appender"_a);
     m.def("create_var_ref", pybind11::overload_cast<NeuronGroup*, const std::string&>(&createVarRef), 
           pybind11::return_value_policy::move, DOC(createVarRef));
     m.def("create_var_ref", pybind11::overload_cast<CurrentSource*, const std::string&>(&createVarRef),
